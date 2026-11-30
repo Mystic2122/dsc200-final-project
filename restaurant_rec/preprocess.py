@@ -21,7 +21,7 @@ from .paths import (BUSINESS_JSON, BUSINESSES_PARQUET, PROCESSED_DIR,
 
 def load_restaurants():
     # The business file is small (~120 MB), so pandas handles it fine.
-    all_biz = pd.read_json(BUSINESS_JSON, lines=True)
+    all_biz = pd.read_json(BUSINESS_JSON, lines=True, dtype={"postal_code": str, "stars": float})
     biz = all_biz[all_biz["categories"].fillna("").str.contains(r"\bRestaurants\b", regex=True)].copy()
     log = {"tagged Restaurants": len(biz)}
 

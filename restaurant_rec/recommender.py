@@ -73,6 +73,17 @@ def is_open_at(row, day, minutes):
     return False
 
 
+def is_open_mask(df, day, minutes):
+    """Column-wise is_open_at: boolean Series, True where the restaurant is open at day/minutes."""
+    def spans(d):  # missing hours -> NaN, and every comparison with NaN is False
+        parts = df[f"hours_{d}"].astype("string").str.extract(r"(\d+):(\d+)-(\d+):(\d+)").astype(float)
+        return parts[0] * 60 + parts[1], parts[2] * 60 + parts[3]
+    start, end = spans(day)
+    y_start, y_end = spans(DAYS[DAYS.index(day) - 1])
+    return ((start == end) | ((start < end) & (start <= minutes) & (minutes < end))
+            | ((end < start) & (minutes >= start)) | ((y_end < y_start) & (minutes < y_end)))
+
+
 def haversine_km(lat1, lon1, lat2, lon2):
     lat1, lon1, lat2, lon2 = map(np.radians, (lat1, lon1, lat2, lon2))
     a = (np.sin((lat2 - lat1) / 2) ** 2
@@ -144,8 +155,7 @@ class Recommender:
                 df = df[df["distance_km"] <= p.radius_km]
 
         if p.open_day and p.open_minutes is not None and len(df):
-            open_mask = df.apply(lambda r: is_open_at(r, p.open_day, p.open_minutes), axis=1)
-            df = df[open_mask]
+            df = df[is_open_mask(df, p.open_day, p.open_minutes)]
         return df
 
     # --- step 2: features + weighted score ---
