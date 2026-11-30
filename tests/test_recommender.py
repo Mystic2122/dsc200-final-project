@@ -187,3 +187,26 @@ def test_ft5_responsiveness(rec):
     start = time.perf_counter()
     rec.recommend(p, k=50)
     assert time.perf_counter() - start < 2.0
+
+
+@needs_data
+def test_ft6_responsiveness_filter_changes(rec):
+    """FT-6 (NFR-2): each sidebar change re-runs recommend(); every rerun in a session stays under 2 s."""
+    from dataclasses import replace
+    liked = list(rec.biz[(rec.biz["metro"] == "Philadelphia, PA") & (rec.biz["is_open"] == 1)]
+                 .nlargest(3, "n_reviews")["business_id"])
+    p = Preferences(state="PA", metro="Philadelphia, PA", min_price=1, max_price=4, min_reviews=10)
+    changes = [  # one filter change per rerun, applied cumulatively like a user working the sidebar
+        {}, dict(max_price=2), dict(required=["takeout"]), dict(required=["takeout", "parking_any"]),
+        dict(min_reviews=50), dict(open_day="Friday", open_minutes=19 * 60), dict(query="spicy ramen"),
+        dict(liked_ids=liked), dict(weights={**p.weights, "price": 2.0}), dict(required=[]),
+        dict(open_day=None, open_minutes=None), dict(state="FL", metro="Tampa, FL", liked_ids=[]),
+    ]
+    times = []
+    for change in changes:
+        p = replace(p, **change)
+        start = time.perf_counter()
+        out = rec.recommend(p, k=50)
+        times.append(time.perf_counter() - start)
+        assert not out.empty
+    assert max(times) < 2.0, f"slowest rerun took {max(times):.2f}s"
