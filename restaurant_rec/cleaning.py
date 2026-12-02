@@ -112,7 +112,8 @@ def _nice_case(city: str) -> str:
 def clean_cities(cities: pd.Series) -> pd.Series:
     """Map spelling variants ('PHILA', 'Philadelphia ', 'Land o lakes') to one display name."""
     keys = cities.fillna("").map(_city_key)
-    stripped = cities.fillna("").str.strip().str.rstrip(",").str.strip()
+    stripped = (cities.fillna("").str.strip().str.rstrip(",").str.strip()
+                .str.replace(r",\s*[A-Za-z]{2}$", "", regex=True))  # "Tampa, FL" -> "Tampa"
     # display name = most common properly-cased spelling within each key
     tidy = stripped.where(~(stripped.str.isupper() | stripped.str.islower()), None)
     best = (pd.DataFrame({"key": keys, "name": tidy.fillna(stripped.map(_nice_case))})

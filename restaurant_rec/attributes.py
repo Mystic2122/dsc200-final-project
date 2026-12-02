@@ -41,6 +41,8 @@ def parse_value(raw):
         return None
     if not isinstance(raw, str):
         return raw
+    if not raw.strip():
+        return None
     try:
         value = ast.literal_eval(raw)
     except (ValueError, SyntaxError):
@@ -62,12 +64,12 @@ def _sub_dict(value):
 
 def flatten_attributes(attrs):
     """Return a flat dict of our columns for one business's `attributes` dict."""
-    attrs = attrs or {}
+    attrs = attrs if isinstance(attrs, dict) else {}
     parsed = {k: parse_value(v) for k, v in attrs.items()}
     row = {}
 
     price = parsed.get("RestaurantsPriceRange2")
-    row["price_range"] = int(price) if isinstance(price, (int, str)) and str(price).isdigit() else None
+    row["price_range"] = int(price) if str(price) in ("1", "2", "3", "4") else None
 
     for yelp_name, col in BOOL_ATTRS.items():
         row[col] = _as_bool(parsed.get(yelp_name))
