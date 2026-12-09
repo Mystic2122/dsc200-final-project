@@ -73,13 +73,29 @@ def is_open_at(row, day, minutes):
     return False
 
 
+def parse_hours(df):
+    """Add start_<day>/end_<day> columns: opening hours as minutes after midnight (NaN = no hours).
+
+    Done once when the data loads, so the open-at filter only compares numbers. Few distinct hours
+    strings exist, so each is parsed once and mapped onto the rows.
+    """
+    df = df.copy()
+    for d in DAYS:
+        col = df[f"hours_{d}"]
+        spans = {s: _parse_span(s) for s in col.dropna().unique() if isinstance(s, str)}
+        df[f"start_{d}"] = col.map({s: a for s, (a, _) in spans.items()}).astype(float)
+        df[f"end_{d}"] = col.map({s: b for s, (_, b) in spans.items()}).astype(float)
+    return df
+
+
 def is_open_mask(df, day, minutes):
     """Column-wise is_open_at: boolean Series, True where the restaurant is open at day/minutes."""
-    def spans(d):  # missing hours -> NaN, and every comparison with NaN is False
-        parts = df[f"hours_{d}"].astype("string").str.extract(r"(\d+):(\d+)-(\d+):(\d+)").astype(float)
-        return parts[0] * 60 + parts[1], parts[2] * 60 + parts[3]
-    start, end = spans(day)
-    y_start, y_end = spans(DAYS[DAYS.index(day) - 1])
+    if f"start_{day}" not in df:
+        df = parse_hours(df)
+    yesterday = DAYS[DAYS.index(day) - 1]
+    # missing hours are NaN, and every comparison with NaN is False
+    start, end = df[f"start_{day}"], df[f"end_{day}"]
+    y_start, y_end = df[f"start_{yesterday}"], df[f"end_{yesterday}"]
     return ((start == end) | ((start < end) & (start <= minutes) & (minutes < end))
             | ((end < start) & (minutes >= start)) | ((y_end < y_start) & (minutes < y_end)))
 
@@ -105,7 +121,7 @@ def active_weights(p: Preferences) -> dict[str, float]:
 
 class Recommender:
     def __init__(self, businesses: pd.DataFrame, text_index: dict | None = None):
-        self.biz = businesses.reset_index(drop=True)
+        self.biz = parse_hours(businesses.reset_index(drop=True))
         self.global_mean = np.average(self.biz["avg_stars"],
                                       weights=self.biz["n_reviews"].clip(lower=1))
         n = self.biz["n_reviews"]
